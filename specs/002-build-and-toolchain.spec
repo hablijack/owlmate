@@ -101,6 +101,17 @@ Four hard requirements discovered by hitting them:
 
 ## Falsified
 
+* **"An incremental `pio run -e xiao_esp32s3` after editing `include/config.h` builds the
+  edited value."** Not reliably (2026-12-01). A bench variant was built by editing two
+  `config.h` constants, then `git checkout include/config.h` restored them and the env was
+  built again: the result was **byte-identical to the bench image**, build timestamp included,
+  and stayed so after a `touch include/config.h` and another build. The cause was not
+  pinned down. So for any image that will be flashed, **build after `-t clean`**, and when the
+  difference between two images is a constant, check it in the binary rather than trusting
+  the build (the constants of `CHOREO_CFG` sit in `.rodata` as consecutive floats and are
+  easy to search for). Also: two clean builds of identical source differ in size and hash
+  (3305344 vs 3305328 bytes), so a hash identifies a file, never a source state.
+
 * **"Arduino core 3.x dropped esp-dl, so we must downgrade the core."** False in
   both halves. esp-dl is present in the platform as a component
   (`espressif__esp-dl` appears in the build component list); it is only missing

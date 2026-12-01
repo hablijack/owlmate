@@ -959,14 +959,20 @@ preview them first with `esp32-s3-sense/tools/preview_eyes.py`. Order:
 Owner: "Können wir noch irgendetwas tun, um die Eule lebendiger wirken zu lassen?" -- five points,
 agreed to be built in this order. Each needs a with-the-owner flash (two-phase flasher).
 
-1. [~] **Idle eyes wander and lead the head** -- BUILT 2026-12-01, not yet flashed (`OwlChoreo`,
-   `behavior::idleLook`, `EYE_WANDER_X/Y`, `EYE_GLANCE`, `HEAD_GLANCE_LEAD_MS`; why: SPEC-004). Judge
-   live: saccade size and rate, the 150 ms lead, blink share.
-2. [~] **Mood drifts with time alone** -- BUILT 2026-12-01, not yet flashed: drooping upper lid,
+**Points 1-3 on the owl since 2026-12-01**, approved by the owner on a bench image with
+drowsiness at 30 s / 2 min ("sieht gut aus"), then the release timing flashed: SHA256
+`d090e61c…39f5` in both slots (`/opt/robot-owl/firmware-safe/firmware-lively.bin`; bench image
+`firmware-lively-bench.bin`), backup `/var/backups/robot-owl/xiao-before-lively-20261201.bin`
+(copy in `~/owl-flash-backups/`). This owl's USB needed `--no-stub` for the backup phase (the
+stub transfer stopped mid-read). Built from a clean build only -- see SPEC-002 Falsified.
+
+1. [x] **Idle eyes wander and lead the head** -- FLASHED 2026-12-01 (`OwlChoreo`,
+   `behavior::idleLook`, `EYE_WANDER_X/Y`, `EYE_GLANCE`, `HEAD_GLANCE_LEAD_MS`; why: SPEC-004).
+2. [x] **Mood drifts with time alone** -- FLASHED 2026-12-01: drooping upper lid,
    slower blinks, sinking ears, rarer movement, a stretch every 3-6 min, a visible waking-up
-   (`DROWSY_AFTER_MS`, `DROWSY_RAMP_MS`, `EYE_DROOP_MAX`; why: SPEC-004). To judge it at the bench,
-   shorten the two timings temporarily.
-3. [~] **Look after a lost face** -- BUILT 2026-12-01, not yet flashed: head 15° further where the face
+   (`DROWSY_AFTER_MS`, `DROWSY_RAMP_MS`, `EYE_DROOP_MAX`; why: SPEC-004). The 5 / 15 min release
+   timing itself has not been watched through.
+3. [x] **Look after a lost face** -- FLASHED 2026-12-01: head 15° further where the face
    left, that ear up, eyes-first return to IDLE (`LOST_LOOK_AFTER_MS`, `LOST_LOOK_DEG`; SPEC-004).
 4. [ ] **Startle at a loud noise** (brain side, mic RMS) -- must sit behind the own-voice barrier
    (`Supervisor.audio_capture_guard()`), or the owl startles at its own sounds.

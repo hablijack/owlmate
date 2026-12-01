@@ -179,7 +179,7 @@ The eye direction for a head angle is taken from tracking, not derived: there th
 by `HEAD_TRACK_SIGN * gaze_x` while the eyes show `gaze_x`, and that pairing was confirmed on
 hardware (2026-10-31). Only the motion image has this; without it the idle gaze stays centred.
 The native test (`tests/servomotion`) was seen to fail against five mutations (no lead, wrong
-direction, no blink, no re-centre on re-entering IDLE, overshoot). Not yet judged live.
+direction, no blink, no re-centre on re-entering IDLE, overshoot).
 
 **Drowsiness: time alone shows (2026-12-01, same request).** Until then IDLE after an hour
 looked exactly like IDLE after a minute. `OwlChoreo` now derives `drowsy` (0..1) from the time
@@ -320,9 +320,9 @@ showed the re-arm was untested, now covered.
   assembled head. It is also the main driver of redraws, so it is a rendering
   cost as much as an aesthetic choice.
 
-* **Idle gaze, drowsiness and the lost-face look are unjudged live** (decisions above):
-  saccade sizes, the 150 ms lead, the blink share, the 5 / 15 min drowsiness timing, the droop
-  depth and the 15° look are first guesses.
+* **Idle gaze, drowsiness and the lost-face look were approved on a bench image** (owner,
+  2026-12-01, drowsiness compressed to 30 s / 2 min). The 5 / 15 min release timing itself has
+  not been watched through.
 
 * **Gaze is unsmoothed.** The eyes follow the raw per-frame face position with no
   deadband and no filtering. That was harmless while detection was sporadic; at
