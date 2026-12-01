@@ -197,8 +197,8 @@ since the last contact -- any mode change, gesture, pose or manual command -- st
 
 A supervisor expression in IDLE is contact and is never shown half-shut. The brain's
 `auto_sleep` is a different thing (it sends `sleep`) and is off by default; the two do not
-interact. Native tests seen to fail against seven mutations. Not yet judged live -- the 5 / 15
-minutes make that slow, so shorten the two constants for a bench session, never for a release.
+interact. Native tests seen to fail against seven mutations. Judged live on a bench image with the two
+constants shortened (30 s / 2 min) -- do that again for any retune, never ship it.
 
 **Looking after a lost face (2026-12-01, same request).** Until then, losing a face froze the
 head for `INTERACT_TIMEOUT_MS` and then snapped everything to the centre. Now, after
