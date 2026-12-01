@@ -180,6 +180,7 @@ class Speech:
         self.spot_min_conf = float(spot.get("min_conf", 0.9))
         self._spot = None
         self._spot_hits = []   # start times (s, on the recognisers' shared clock) of confident names
+        self._vosk_clock = 0.0  # seconds of audio fed since the last Reset() -- the word times' clock
 
         # Navigation ("guide me home"): phrases that START guiding toward a
         # place (the words after the trigger are the place name, fuzzy-matched
@@ -583,13 +584,16 @@ class Speech:
         if stale or last is None or last.state in ("update", "error"):
             if self._vosk_generation is not None:
                 self._vosk.Reset()
+                self._vosk_clock = 0.0
                 self._reset_spot()
                 self._vosk_generation = None
             return
         if self._vosk_generation not in (None, generation):
             self._vosk.Reset()
+            self._vosk_clock = 0.0
             self._reset_spot()
         self._vosk_generation = generation
+        self._vosk_clock += len(chunk) / float(self.sample_rate)
         pcm = (np.clip(chunk, -1.0, 1.0) * 32767).astype("<i2").tobytes()
         if self._spot is not None and self._spot.AcceptWaveform(pcm):
             self._spot_hits += self._spot_found(self._spot.Result())
@@ -606,7 +610,11 @@ class Speech:
         if latest_generation != generation or time.monotonic() < safe_after:
             logger.debug("Speech: discarding result invalidated by playback")
             return
-        self.feed(transcript, spotted=spotted)
+        words = result.get("result") or []
+        # how long ago this sentence BEGAN: the name window is measured to its start, not to the
+        # moment the recogniser finished it (that comes a whole sentence plus the endpoint later)
+        spoken_s = max(0.0, self._vosk_clock - float(words[0].get("start", self._vosk_clock))) if words else 0.0
+        self.feed(transcript, spotted=spotted, spoken_s=spoken_s)
 
     def _reset_spot(self) -> None:
         """Called whenever the main recogniser is reset, so both keep one shared clock."""
@@ -753,7 +761,7 @@ class Speech:
     # ==================================================================
     # Behavior pipeline (Phase 1). Called by the worker with a transcript.
     # ==================================================================
-    def feed(self, transcript: str, spotted: bool = False) -> None:
+    def feed(self, transcript: str, spotted: bool = False, spoken_s: float = 0.0) -> None:
         """Run the behavior pipeline on a transcript.
 
         Mirrors the spec's handle_behavior_pipeline(), plus the Phase-4
@@ -784,6 +792,8 @@ class Speech:
 
         `spotted`: the Vosk name spotter heard the name in this sentence, even if the
         transcript spells it as something else ("wird") -- it then counts as addressed.
+        `spoken_s`: how long ago the sentence began; the name window is checked against that
+        start, so a short window still accepts a sentence that was begun in time.
         """
         if not self.enabled:
             return
@@ -831,7 +841,7 @@ class Speech:
                     self.supervisor.play_sound("hello")
                     self._last_reaction = now
                     return
-            elif now > self._name_until:
+            elif now - spoken_s > self._name_until:
                 logger.debug("Speech: %r not addressed to the owl, ignoring", transcript)
                 return
             else:

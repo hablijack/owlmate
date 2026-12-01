@@ -60,13 +60,19 @@ Live on 2026-11-04 the mood reaction followed the transcript by ~10 ms.
 
 **The name gate (`_addressed`).** A fuzzy match of any word against
 `name_keywords` (`hubert`, ratio >= `name_threshold` 0.75) opens a
-`name_window_s` (10 s) window; inside it the name is not needed again. Said alone
+`name_window_s` (3 s) window; inside it the name is not needed again. Said alone
 the name shows `focused` + the `hello` sound. Vosk's most frequent mishearings of
 the name said *alone* ("robert", "rupert") count only when they are the whole
 utterance (`name_alone_aliases`) -- in a sentence "Robert hat angerufen" must not
 address the owl. The face gate is off (`require_face: false`): on the shoulder
 the camera never sees the speaker. The own-voice barrier (R-014.7) still resets
 the recogniser across playback.
+The window was 10 s until 2026-12-01; once the name spotter made names actually heard, the owner
+saw "das ist lustig" without the name trigger a mood -- every follow-up re-opens the window, so
+talking every few seconds kept it open indefinitely. Now 3 s, **measured to the start of the next
+sentence** (Vosk word times), not to when the recogniser finishes it: that arrives a whole
+sentence plus the endpoint later, and "Hubert." -- pause -- "wie geht es dir?" would miss a 3 s
+window measured at the end.
 
 **Sentence -> mood is a fine-tuned small BERT, not keywords and not an LLM.**
 None of the owner's example sentences names its feeling, so keyword clusters

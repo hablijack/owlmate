@@ -144,7 +144,7 @@ class TestVoskPath(unittest.TestCase):
     def setUp(self):
         self.speech, self.serial, self.sup, self.audio = make_speech(("glee", 0.99), engine="vosk")
         self.heard = []
-        self.speech.feed = lambda t, spotted=False: self.heard.append(t)
+        self.speech.feed = lambda t, spotted=False, spoken_s=0.0: self.heard.append(t)
         self.chunk = np.zeros(4800, dtype=np.float32)
 
     def run_chunks(self, n, rec):

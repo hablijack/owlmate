@@ -46,7 +46,7 @@ class TestNameSpotter(unittest.TestCase):
         s._vosk = Rec(main)
         s._spot = Rec(spot, partial) if enabled else None
         self.fed = []
-        s.feed = lambda t, spotted=False: self.fed.append((t, spotted))
+        s.feed = lambda t, spotted=False, spoken_s=0.0: self.fed.append((t, spotted))
         for _ in range(max(len(main), len(spot))):
             s._process_chunk_vosk(np.zeros(4800, np.float32), captured_generation=0, captured_at=None)
         return s
@@ -79,6 +79,17 @@ class TestNameSpotter(unittest.TestCase):
         s.supervisor.audio_capture_guard = lambda: (1, 0.0)     # own sound: both recognisers reset
         s._process_chunk_vosk(np.zeros(4800, np.float32), captured_generation=0, captured_at=None)
         self.assertEqual((s._spot_hits, s._spot.resets), ([], 1))
+
+    def test_vosk_path_reports_when_the_sentence_began(self):
+        got = []
+        s = self.speech([None, None, None, sentence("das ist toll", 0.5, 1.2)], [None, None, None, None])
+        s2 = Speech(FakeSerial(), FakeSupervisor(state="idle", face_detected=False),
+                    make_config(engine="vosk", name_keywords=["hubert"], require_face=False))
+        s2._vosk = Rec([None, None, None, sentence("das ist toll", 0.5, 1.2)])
+        s2.feed = lambda t, spotted=False, spoken_s=0.0: got.append(round(spoken_s, 2))
+        for _ in range(4):           # 4 chunks of 0.3 s = 1.2 s fed; sentence began at 0.5 s
+            s2._process_chunk_vosk(np.zeros(4800, np.float32), captured_generation=0, captured_at=None)
+        self.assertEqual(got, [0.7])
 
     def test_off_means_no_spotter(self):
         self.speech([sentence("wird das ist toll", 1.0, 3.0)], [], enabled=False)

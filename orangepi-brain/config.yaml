@@ -248,7 +248,7 @@ hotspot:
 #   name_keywords - the owl's name as the recogniser may spell it ("hubert"; a word counts when it is >=
 #                   name_threshold similar). With a name the owl reacts ONLY to speech addressed to it
 #                   ("Hubert, das ist toll") and then keeps listening for name_window_s without the
-#                   name; the name alone makes it answer "hello" and open that window. The name also
+#                   name (measured to the START of the next sentence; each follow-up re-opens it); the name alone makes it answer "hello" and open that window. The name also
 #                   wakes a sleeping owl. [] = off (every utterance counts). Set require_face: false
 #                   with it: on a shoulder the owl never sees a face.
 #   wake_keywords - Phase 4: while the owl is ASLEEP it ignores ordinary speech
@@ -290,7 +290,7 @@ speech:
   require_face: false
   name_keywords: ["hubert"]
   name_alone_aliases: ["robert", "rupert"]
-  name_window_s: 10
+  name_window_s: 3
   name_threshold: 0.75
   # Vosk only: a second recogniser that knows only the name(s) and "[unk]" runs alongside and
   # marks a sentence as addressed when it hears the name with >= min_conf -- the free recogniser

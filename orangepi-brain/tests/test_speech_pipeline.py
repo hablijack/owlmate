@@ -191,6 +191,16 @@ class TestNameActivation(unittest.TestCase):
         speech.feed("Das ist toll!")
         self.assertEqual(self.expressions(serial), ["surprised"])
 
+    def test_window_is_measured_to_the_start_of_the_follow_up(self):
+        speech, serial, sup, audio = make_speech(face=False, **dict(self.NAME, name_window_s=3.0))
+        speech.feed("Hubert, wie geht's?")
+        speech._name_until = time.time() - 1.0          # window ended 1 s ago ...
+        speech.feed("Das ist toll!", spoken_s=2.0)      # ... but this sentence began 2 s ago
+        speech.feed("Das ist toll!", spoken_s=0.5)      # re-opened by the one before: still in
+        speech._name_until = time.time() - 1.0
+        speech.feed("Das ist toll!", spoken_s=0.5)      # began after the window closed
+        self.assertEqual(self.expressions(serial), ["surprised", "happy", "happy"])
+
     def test_the_name_alone_is_acknowledged_and_opens_the_window(self):
         speech, serial, sup, audio = make_speech(face=False, **self.NAME)
         speech.feed("Hubert!")
