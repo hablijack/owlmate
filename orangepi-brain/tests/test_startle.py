@@ -92,6 +92,18 @@ class TestSpeechGate(unittest.TestCase):
         s._check_startle(clap(), 0)
         self.assertEqual(len(self.reacts(serial)), 1)
 
+    def test_sound_plays_with_the_gesture_only_when_set(self):
+        s, serial, sup = self.speech(startle=dict(CFG, sound="wow"))
+        played = []
+        sup.play_sound = lambda name: played.append(name) or True
+        s._check_startle(clap(), 0)
+        self.assertEqual(played, ["wow"])
+        s2, _, sup2 = self.speech()
+        played2 = []
+        sup2.play_sound = lambda name: played2.append(name) or True
+        s2._check_startle(clap(), 0)
+        self.assertEqual(played2, [])
+
     def test_sleeping_owl_does_not(self):
         s, serial, _ = self.speech(state="sleeping")
         s._check_startle(clap(), 0)

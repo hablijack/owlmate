@@ -192,6 +192,17 @@ the floor it is measured against. `speech.startle` is opt-in with `dry_run` on: 
 must be measured on this mic (speech peaks 0.002-0.005), so the first deployment only logs.
 Tests in `tests/test_startle.py`, seen to fail against nine mutations.
 
+Measured on the owl 2026-12-01, in a quiet-ish kitchen, mic peaks per 0.3 s chunk (full scale 1.0):
+silence with the owl's own idle movement 0.02-0.045 (crest up to 28 -- impulsive but quiet);
+normal speech 0.02-0.03; loud speech and laughing 0.07-0.22 at crest 3-7.8; three claps at
+~1 m 0.56-0.94 at crest 11.8-13.7; a knock/dropped book 0.62 at crest 21.4; noise floor
+0.001-0.006 RMS. The first guesses (`min_peak` 0.05, `min_crest` 6) **fired on laughing**. Now
+`min_peak` 0.35 (1.6x above the loudest laugh, 1.6x below the softest clap) and `min_crest` 9;
+replayed against the log, only the first clap fires (the rest fall in the cooldown).
+Armed on the owl the same evening (`dry_run: false`); a clap startles it, and owner asked for a
+sound with it: `speech.startle.sound` (`wow`, the `surprised` sound), played after the gesture
+through the supervisor, so its playback moves the own-voice barrier on.
+
 ## Verified facts
 
 * **First real-mic ASR, 2026-10-18:** tiny, two CPU threads, 15-second 16 kHz

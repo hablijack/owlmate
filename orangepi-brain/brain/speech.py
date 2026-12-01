@@ -390,9 +390,13 @@ class Speech:
         if self.supervisor.audio_capture_guard()[0] != generation:
             return
         if self.serial.react("startle"):
-            logger.info("Startle: loud noise -> startle")
+            logger.info("Startle: loud noise -> startle (sound=%s)", self.startle.sound or "-")
         else:
             logger.warning("Startle: failed to send the gesture")
+        # The amp belongs to the supervisor; its playback moves the barrier on, so the owl's
+        # own "wow" can never be heard as the next bang (and the cooldown covers it anyway).
+        if self.startle.sound:
+            self.supervisor.play_sound(self.startle.sound)
 
     def _to_float(self, raw):
         """Normalize captured samples to float32 in [-1, 1].

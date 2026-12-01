@@ -302,15 +302,17 @@ speech:
                       navigation", "reicht", "danke"]
   # Startle at a sudden loud noise (clap, bang): the firmware's `startle` gesture, only while
   # awake and only on audio that passed the own-voice barrier (brain/startle.py). Thresholds
-  # are full-scale (1.0) and MUST be measured on the owl -- this mic is very quiet. dry_run
-  # logs candidates without reacting; log_peak > 0 logs every chunk louder than it.
+  # are full-scale (1.0), measured on the owl 2026-12-01 (SPEC-014): claps 0.56-0.94 / crest
+  # >= 11.8, laughing up to 0.22 / crest 7.8. dry_run logs candidates without reacting;
+  # log_peak > 0 logs every chunk louder than it (for re-measuring).
   startle:
     enabled: false
     dry_run: true
-    min_peak: 0.05
+    min_peak: 0.35
     ratio: 20
-    min_crest: 6
+    min_crest: 9
     cooldown_s: 20
+    sound: wow         # played with the gesture ("" = silent); same as `surprised` in the web UI
     log_peak: 0
   clusters:
     happy:    ["fein", "brav", "toll", "super", "gute eule", "gute eure", "gute eume", "gute eile",

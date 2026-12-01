@@ -33,10 +33,12 @@ class StartleDetector:
         cfg = cfg or {}
         self.enabled = bool(cfg.get("enabled", False))
         self.dry_run = bool(cfg.get("dry_run", True))
-        self.min_peak = float(cfg.get("min_peak", 0.05))
+        self.min_peak = float(cfg.get("min_peak", 0.35))
         self.ratio = float(cfg.get("ratio", 20.0))
-        self.min_crest = float(cfg.get("min_crest", 6.0))
+        self.min_crest = float(cfg.get("min_crest", 9.0))
         self.cooldown_s = float(cfg.get("cooldown_s", 20.0))
+        # Played with the gesture (a name from assets/sounds, e.g. "wow"); "" = silent.
+        self.sound = str(cfg.get("sound", "") or "")
         # Log the numbers of every chunk louder than this (0 = off): for measuring.
         self.log_peak = float(cfg.get("log_peak", 0.0))
         self._floor = None

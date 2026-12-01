@@ -974,7 +974,7 @@ stub transfer stopped mid-read). Built from a clean build only -- see SPEC-002 F
    timing itself has not been watched through.
 3. [x] **Look after a lost face** -- FLASHED 2026-12-01: head 15° further where the face
    left, that ear up, eyes-first return to IDLE (`LOST_LOOK_AFTER_MS`, `LOST_LOOK_DEG`; SPEC-004).
-4. [~] **Startle at a loud noise** -- BUILT 2026-12-01 (`brain/startle.py`, `speech.startle`; why:
+4. [x] **Startle at a loud noise** -- LIVE 2026-12-01 (thresholds measured, armed, `sound: wow`; SPEC-014). BUILT 2026-12-01 (`brain/startle.py`, `speech.startle`; why:
    SPEC-014), behind the own-voice barrier. Thresholds still to be measured on the owl in
    `dry_run`, then `dry_run: false`. **On the owl since 2026-12-01 in dry run** (`enabled: true`,
    `log_peak: 0.02` in `/opt/robot-owl/orangepi-brain/config.yaml`; only `brain/speech.py` and
@@ -1216,7 +1216,7 @@ wrong; run the lot only after mechanical work.
 | face | hold a face in front | `face.total` climbing, state → `interacting`, eyes `happy` |
 | eye designs | `esp32-s3-sense/tools/preview_eyes.py` | all 26 expressions render, no flashing needed |
 | detection health | `tools/trefferquote.py` — **owner IN FRONT of the camera** | ~100 % hit rate at a normal seat, gaze target every ~190 ms, face >= 40 px |
-| Orange Pi brain | `cd orangepi-brain && python3 tests/run_tests.py` | 329 tests pass |
+| Orange Pi brain | `cd orangepi-brain && python3 tests/run_tests.py` | 330 tests pass |
 | firmware/Orange Pi drift | `cd orangepi-brain && python3 tools/gen_expressions.py --check` | "up to date" |
 
 **Reminder for every flash**: never `firmware.factory.bin` at 0x0 — it wipes NVS
