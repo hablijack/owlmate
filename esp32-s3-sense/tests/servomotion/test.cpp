@@ -59,7 +59,9 @@ static uint32_t rng() { lcg = lcg * 1664525u + 1013904223u; return lcg >> 8; }
 // the REAL tuning from config.h: the closed-loop test then guards what is flashed
 static const ChoreoConfig CFG = {HEAD_TRACK_SIGN, HEAD_TRACK_DEG_PER_S, HEAD_TRACK_DEADBAND,
                                  HEAD_TRACK_LIMIT_DEG, HEAD_GLANCE_MAX_DEG,
-    HEAD_TRACK_FOV_DEG, HEAD_SACCADE_GAIN, HEAD_SACCADE_SETTLE_MS};
+    HEAD_TRACK_FOV_DEG, HEAD_SACCADE_GAIN, HEAD_SACCADE_SETTLE_MS,
+    EYE_WANDER_X, EYE_WANDER_Y, EYE_GLANCE, HEAD_GLANCE_LEAD_MS,
+    DROWSY_AFTER_MS, DROWSY_RAMP_MS, LOST_LOOK_AFTER_MS, LOST_LOOK_DEG};
 
 static const ServoProfile* prof(uint8_t ch) {
     for (int i = 0; i < NUM_SERVO_PROFILES; i++) if (SERVO_PROFILES[i].channel == ch) return &SERVO_PROFILES[i];
@@ -215,9 +217,11 @@ int main() {
         for (uint32_t tt = 0; tt < 600000; tt += 33) {
             c.update(tt, OM_IDLE, false, 0, o);
             assert(o.headValid && o.earL >= 0 && o.earL <= 100 && o.earR >= 0 && o.earR <= 100);
-            assert(o.wingL == o.wingR && (o.wingL == 0 || o.wingL == 100.0f));
-            if (o.wingL > 0 && !inW) ruffles++; inW = o.wingL > 0;
-            assert(std::fabs(o.earL - 50.0f) < 0.01f || o.earL == 80.0f);   // idle ears: middle, or twitching
+            assert(o.wingL == o.wingR && (o.wingL == 0 || o.wingL == 100.0f || (o.wingL == 60.0f && o.squint)));
+            if (o.wingL == 100.0f && !inW) ruffles++; inW = o.wingL == 100.0f;
+            // idle ears: middle (sinking once drowsy), twitching, or stretching (from 0.3 drowsy only)
+            assert(std::fabs(o.earL - (50.0f - 30.0f * o.drowsy)) < 0.01f || o.earL == 80.0f
+                   || (o.earL == 90.0f && o.drowsy >= 0.3f));
             const bool tw = o.earL > 65 || o.earR > 65;
             if (tw && !inT) twitches++; inT = tw;
             const bool gl = std::fabs(o.head) > 0.5f;
@@ -225,8 +229,140 @@ int main() {
             maxHead = std::fmax(maxHead, std::fabs(o.head));
         }
         assert(twitches >= 30 && twitches <= 100);   // 6..14 s apart over 10 min
-        assert(glances >= 10 && glances <= 70 && maxHead <= 22.0f + 0.01f);
+        assert(glances >= 10 && glances <= 70 && maxHead <= 22.0f + 0.01f && maxHead > 0.4f * 22.0f);
         assert(ruffles >= 3 && ruffles <= 30);   // 10 min, one per 30-70 s (two beats count once per start)
+    }
+    {   // idle eyes: small saccades, and on a glance the eyes LEAD the head both ways (2026-12-01)
+        OwlChoreo c(CFG, rng); ChoreoOut o;
+        int saccades = 0, glances = 0, blinks = 0, leadsOut = 0, leadsBack = 0;
+        float px = 0, py = 0, prevHead = 0; bool prevGlance = false;
+        for (uint32_t tt = 0; tt < 600000; tt += 10) {
+            c.update(tt, OM_IDLE, false, 0, o);
+            assert(o.eyeValid);
+            assert(std::fabs(o.eyeX) <= EYE_GLANCE + 1e-6f && std::fabs(o.eyeY) <= EYE_WANDER_Y + 1e-6f);
+            if (o.blink) blinks++;
+            // a glance starts with a jump wider than any saccade and lasts (through the smaller
+            // residual once the head has arrived) until the eyes are back at exactly 0
+            const bool glance = std::fabs(o.eyeX) > EYE_WANDER_X + 1e-6f || (prevGlance && o.eyeX != 0.0f);
+            if (glance && !prevGlance) {
+                glances++;
+                // eyes jumped out, the head has not started yet ...
+                if (std::fabs(o.head) < 0.01f && std::fabs(prevHead) < 0.01f) leadsOut++;
+                // ... and it then turns the way the eyes look (eyes = headSign * head, as in tracking)
+                ChoreoOut q; OwlChoreo probe = c;
+                probe.update(tt + HEAD_GLANCE_LEAD_MS + 10, OM_IDLE, false, 0, q);
+                assert(std::fabs(q.head) > 0.01f);
+                assert((q.head * HEAD_TRACK_SIGN > 0) == (o.eyeX > 0));
+            }
+            if (!glance && prevGlance && o.eyeX == 0.0f && std::fabs(o.head) > 0.01f) leadsBack++;   // eyes home first
+            if (o.eyeX != px || o.eyeY != py) saccades++;
+            px = o.eyeX; py = o.eyeY; prevHead = o.head; prevGlance = glance;
+        }
+        printf("idle eyes: %d glances, %d lead out, %d lead back, %d blinks, %d saccades\n",
+               glances, leadsOut, leadsBack, blinks, saccades);
+        assert(glances >= 10 && glances <= 70);
+        assert(leadsOut == glances && leadsBack >= glances - 1);   // the last one may still be out at the end
+        assert(blinks > 0 && blinks < glances);                     // about half the glances blink
+        assert(saccades >= 120 && saccades <= 600);                 // 1.2-4 s apart over 10 min
+        assert(o.drowsy > 0.0f);   // 10 min alone: past DROWSY_AFTER_MS
+        for (OwlMode m : {OM_REST, OM_ALERT, OM_ENGAGED, OM_NAV}) {
+            c.update(700000, m, true, 0.2f, o);
+            assert(!o.eyeValid && !o.blink);
+            c.update(700100, OM_IDLE, false, 0, o);
+            assert(o.eyeValid && o.eyeX == 0.0f && o.eyeY == 0.0f);   // back in IDLE: straight ahead first
+        }
+    }
+    {   // drowsiness: starts after DROWSY_AFTER_MS alone, full after the ramp, contact resets it,
+        // stretching only when drowsy, and a drowsy owl pulled out of IDLE visibly wakes up
+        OwlChoreo c(CFG, rng); ChoreoOut o;
+        const uint32_t t0 = 1000, after = DROWSY_AFTER_MS, ramp = DROWSY_RAMP_MS;
+        c.update(t0, OM_IDLE, false, 0, o);
+        int stretches = 0; bool inS = false; float last = 0;
+        for (uint32_t tt = t0; tt < t0 + after + ramp + 600000; tt += 50) {
+            c.update(tt, OM_IDLE, false, 0, o);
+            if (tt < t0 + after) assert(o.drowsy == 0.0f);
+            assert(o.drowsy >= last - 1e-6f); last = o.drowsy;            // only ever rises while alone
+            if (o.squint) assert(o.drowsy >= 0.3f && o.earL == 90.0f);
+            if (o.squint && !inS) stretches++; inS = o.squint;
+        }
+        assert(o.drowsy == 1.0f);
+        assert(stretches >= 2 && stretches <= 8);                         // every 3-6 min from 0.3 on
+        uint32_t tt = t0 + after + ramp + 600000;
+        // contact (a gesture) resets it at once
+        assert(c.trigger(OG_CURIOUS, tt, true));
+        c.update(tt + 10, OM_IDLE, false, 0, o);
+        assert(o.drowsy == 0.0f);
+        // drowsy again, then a face: ears up and one wing beat within 0.9 s, over ALERT
+        tt += 10 + after + ramp;
+        c.update(tt, OM_IDLE, false, 0, o);
+        assert(o.drowsy == 1.0f);
+        c.update(tt + 100, OM_ALERT, false, 0, o);
+        assert(o.earL == 100.0f && o.wingL == 100.0f);
+        c.update(tt + 600, OM_ALERT, false, 0, o);
+        assert(o.earL == 100.0f && o.wingL == 0.0f);
+        c.update(tt + 1000, OM_ALERT, false, 0, o);
+        assert(std::fabs(o.earL - 62.0f) < 0.01f);                       // plain ALERT again
+        // awake owl leaving IDLE: no wake-up flourish; drowsy owl going to sleep: none either
+        c.update(tt + 2000, OM_IDLE, false, 0, o);
+        c.update(tt + 2100, OM_ALERT, false, 0, o);
+        assert(std::fabs(o.earL - 62.0f) < 0.01f);
+        c.update(tt + 3000, OM_IDLE, false, 0, o);
+        c.update(tt + 3000 + after + ramp, OM_IDLE, false, 0, o);
+        c.update(tt + 3100 + after + ramp, OM_REST, false, 0, o);
+        assert(o.earL == 5.0f && o.wingL == 0.0f);
+    }
+    {   // a lost face: after LOST_LOOK_AFTER_MS the head turns LOST_LOOK_DEG further the way it left,
+        // that side's ear goes up; a face back cancels it; then back to IDLE eyes first, head after
+        for (float side : {0.6f, -0.6f}) {
+            OwlChoreo c(CFG, rng); ChoreoOut o;
+            uint32_t tt = 50000;
+            c.update(tt, OM_ENGAGED, true, 0, o);
+            for (uint32_t k = 0; k < 400; k += 30) c.update(tt + k, OM_ENGAGED, true, side, o);   // face out to one side
+            tt += 400;                                       // last face frame was tt - 10
+            c.update(tt, OM_ENGAGED, false, 0, o);
+            const float held = o.head;
+            c.update(tt + LOST_LOOK_AFTER_MS - 50, OM_ENGAGED, false, 0, o);   // not yet
+            assert(o.head == held);
+            c.update(tt + LOST_LOOK_AFTER_MS + 10, OM_ENGAGED, false, 0, o);
+            const float looked = o.head;
+            assert((looked - held) * HEAD_TRACK_SIGN * side > 0);                    // the way tracking went
+            assert(std::fabs(looked - held) <= LOST_LOOK_DEG + 0.01f);
+            assert((looked > held) ? (o.earL > o.earR) : (o.earR > o.earL));     // that side's ear up
+            c.update(tt + LOST_LOOK_AFTER_MS + 2000, OM_ENGAGED, false, 0, o);
+            assert(o.head == looked);                                               // once, not a drift
+            // back to IDLE: eyes at the centre at once, head still out for the lead, then home
+            const uint32_t ti = tt + 5000;
+            c.update(ti, OM_IDLE, false, 0, o);
+            assert(o.eyeValid && o.eyeX == 0.0f && std::fabs(o.head - looked) < 0.01f);
+            c.update(ti + HEAD_GLANCE_LEAD_MS + 10, OM_IDLE, false, 0, o);
+            assert(o.head == 0.0f && std::fabs(o.earL - 50.0f) < 0.01f);
+        }
+        {   // a face lost in the middle: no side to look after
+            OwlChoreo c(CFG, rng); ChoreoOut o;
+            c.update(1000, OM_ENGAGED, true, 0.05f, o);
+            for (uint32_t k = 1000; k < 1500; k += 30) c.update(k, OM_ENGAGED, true, 0.05f, o);
+            c.update(1600, OM_ENGAGED, false, 0, o);
+            const float held = o.head;
+            c.update(1600 + LOST_LOOK_AFTER_MS + 500, OM_ENGAGED, false, 0, o);
+            assert(o.head == held && std::fabs(o.earL - 55.0f) < 0.01f);
+        }
+        {   // a face back cancels the look: ears level again
+            OwlChoreo c(CFG, rng); ChoreoOut o;
+            c.update(1000, OM_ENGAGED, true, 0.6f, o);
+            for (uint32_t k = 1000; k < 1400; k += 30) c.update(k, OM_ENGAGED, true, 0.6f, o);
+            c.update(1500, OM_ENGAGED, false, 0, o);
+            c.update(1500 + LOST_LOOK_AFTER_MS + 100, OM_ENGAGED, false, 0, o);
+            assert(o.earL != o.earR);
+            c.update(1500 + LOST_LOOK_AFTER_MS + 200, OM_ENGAGED, true, 0.0f, o);
+            assert(std::fabs(o.earL - 55.0f) < 0.01f && o.earL == o.earR);
+            // ... and re-arms it: the next face to slip out to a side is looked after again
+            uint32_t tt = 1500 + LOST_LOOK_AFTER_MS + 230;
+            for (const uint32_t end = tt + 400; tt < end; tt += 30) c.update(tt, OM_ENGAGED, true, -0.6f, o);
+            c.update(tt, OM_ENGAGED, false, 0, o);
+            const float held = o.head;
+            c.update(tt + LOST_LOOK_AFTER_MS + 10, OM_ENGAGED, false, 0, o);
+            assert(o.head != held && o.earL != o.earR);
+        }
     }
     {   // gestures: startle overlays the mode, ends by itself, cooldown, never in REST, never touches the head
         OwlChoreo c(CFG, rng); ChoreoOut o;

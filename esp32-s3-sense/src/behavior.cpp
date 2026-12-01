@@ -39,6 +39,14 @@ float overrideGazeX = 0.0f;
 float overrideGazeY = 0.0f;
 uint32_t overrideGazeUntil = 0;
 
+// Idle gaze from the choreography (behavior::idleLook()). Applied in IDLE only.
+bool idleLookValid = false;
+float idleLookX = 0.0f;
+float idleLookY = 0.0f;
+bool idleBlinkPending = false;
+float idleDrowsy = 0.0f;
+bool idleSquint = false;
+
 // OTA update mode. Only this file uses them, so only this file owns them.
 WebServer webServer(80);
 HTTPUpdateServer httpUpdateServer;
@@ -111,6 +119,18 @@ float navAngle() {
 // expression/gaze take effect immediately.
 void transitionTo(State newState) {
     if (newState == currentState) return;
+    // Leaving IDLE takes the wandering gaze with it; the next state sets its own
+    // (or none, and then straight ahead is right -- DETECTING has no face yet).
+    if (currentState == State::IDLE) {
+        idleLookValid = false;
+        idleBlinkPending = false;
+        eyes.setGaze(0, 0);
+        // the lids open at once, with a quick blink: "awake"
+        if (eyes.droop() > 0.3f && newState != State::SLEEPING) eyes.blink(1);
+        eyes.setDroop(0);
+        idleDrowsy = 0.0f;
+        idleSquint = false;
+    }
     currentState = newState;
     servoProbeHold = false;
     overrideExprUntil = 0;
@@ -135,6 +155,15 @@ void overrideGaze(float x, float y) {
     overrideGazeActive = true;
     overrideGazeUntil = millis() + GAZE_OVERRIDE_MS;
     eyes.setGaze(x, y);
+}
+
+void idleLook(bool valid, float x, float y, bool blink, float drowsy, bool squint) {
+    idleLookValid = valid;
+    idleLookX = x;
+    idleLookY = y;
+    idleDrowsy = valid ? drowsy : 0.0f;
+    idleSquint = valid && squint;
+    if (valid && blink) idleBlinkPending = true;
 }
 
 void setNavTarget(float angle, bool active) {
@@ -234,7 +263,14 @@ void update() {
         }
 
         case State::IDLE: {
-            applyExpression(EyeExpression::NEUTRAL);
+            applyExpression(idleSquint ? EyeExpression::SQUINT : EyeExpression::NEUTRAL);
+            // a supervisor expression is contact, and must not be shown half-shut
+            eyes.setDroop(millis() < overrideExprUntil ? 0.0f : idleDrowsy);
+            if (idleLookValid) applyGaze(idleLookX, idleLookY);
+            if (idleBlinkPending) {
+                idleBlinkPending = false;
+                eyes.blink();
+            }
             if (vib.knock) {
                 // A double knock wakes us up to look for a face. A single burst does not: the
                 // owl's own servos, a table or a printer produce lone bursts (specs/007).

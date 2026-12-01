@@ -40,6 +40,11 @@ public:
     void setExpression(EyeExpression expr);
     void setGaze(float x, float y); // -1.0 to 1.0
     void blink(uint8_t speed = 3); // 1=fast, 5=slow
+    // Muedigkeit 0..1: das Oberlid haengt (bis EYE_DROOP_MAX der oberen Augenhaelfte) und das
+    // Auto-Blinzeln wird langsamer. In Zehnteln gerastert, damit ein langsamer Anstieg nur
+    // zehn Neuaufbauten kostet statt einen pro Durchlauf.
+    void setDroop(float drowsy);
+    float droop() const { return _droop; }
     void render();
 
     EyeExpression getCurrentExpression() const { return _expr; }
@@ -84,6 +89,8 @@ private:
     uint32_t _lastBlink;
     uint32_t _blinkStart;   // Beginn des laufenden Lidschlags (ms)
     uint32_t _nextBlinkTime;
+    float _droop;
+    uint8_t _autoBlinkSpeed;
 
     // Dirty-flag rendering: skip the full redraw when the visible
     // frame is identical to the last one sent to the LCDs.

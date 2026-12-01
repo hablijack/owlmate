@@ -50,6 +50,16 @@ void overrideExpression(EyeExpression e);
 // gaze.
 void overrideGaze(float x, float y);
 
+// ---- Idle life (from lib/OwlChoreo via motion.cpp; only in the motion image) --
+
+// Where the choreography wants the eyes while IDLE, plus a one-shot blink, how
+// drowsy the owl is (0..1: drooping lids, slower blinks) and whether it is
+// stretching (squint). Stored and applied by update() in IDLE only, below any
+// supervisor override; valid=false (any other mode) drops it. Leaving IDLE
+// drowsy opens the lids with a quick blink. Without the motion image nobody
+// calls this and the idle eyes stay as they were before 2026-12-01.
+void idleLook(bool valid, float x, float y, bool blink, float drowsy, bool squint);
+
 // ---- Navigation (persistent, unlike the two above) --------------------------
 
 // active=true enters/holds NAVIGATING with the head pinned to `angle`, and

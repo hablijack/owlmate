@@ -551,6 +551,20 @@
 #define HEAD_TRACK_DEADBAND 0.28f    // |gaze_x| darunter: Kopf ruhig
 #define HEAD_TRACK_LIMIT_DEG 55.0f   // Kopf folgt hoechstens +-55 Grad
 #define HEAD_GLANCE_MAX_DEG 22.0f    // Idle-Blick zur Seite
+// Augen im IDLE (lib/OwlChoreo), in setGaze()-Einheiten VOR GAZE_GAIN 2,5 in lib/Eyes:
+// 0,16 -> ~7 px, 0,12 -> ~3,6 px, 0,36 -> ~16 px (von 18 moeglichen). Bis 2026-12-01 stand der
+// Blick im IDLE starr in der Mitte, auch waehrend der Kopf zur Seite schaute.
+#define EYE_WANDER_X 0.16f           // kleiner Blicksprung alle 1,2-4 s, horizontal hoechstens
+#define EYE_WANDER_Y 0.12f           // ... vertikal (echte Augen wandern weniger auf und ab)
+#define EYE_GLANCE 0.36f             // so weit fuehren die Augen den Seitenblick des Kopfes an
+#define HEAD_GLANCE_LEAD_MS 150      // der Kopf folgt den Augen so viel spaeter (hin und zurueck)
+// Muedigkeit im IDLE (lib/OwlChoreo, lib/Eyes): ab 5 min ohne Kontakt, voll nach weiteren 15 min.
+// Zum Beurteilen am Geraet voruebergehend kuerzer stellen, nicht so ausliefern.
+#define DROWSY_AFTER_MS 300000
+#define DROWSY_RAMP_MS 900000
+#define LOST_LOOK_AFTER_MS 1200      // Gesicht so lange weg: ihm nachschauen (INTERACT_TIMEOUT_MS ist 5 s)
+#define LOST_LOOK_DEG 15.0f          // ... der Kopf dreht dabei so viel weiter, wohin es verschwand
+#define EYE_DROOP_MAX 0.7f           // Oberlid bei voller Muedigkeit: 70 % der oberen Augenhaelfte zu
 
 // Nominal pulse parameters (microseconds, 50Hz), NOT calibrated mechanical
 // limits/start positions. Different fitted servo types need individual limits;

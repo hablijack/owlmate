@@ -198,7 +198,8 @@ crossings/overshoot for the smallest assumed field of view (10 deg) than for >= 
 
 **Behaviour layer (`OwlChoreo`, called from `src/motion.cpp`).** The state machine keeps its
 states; motion adds only *targets*: rest (sleep/error/OTA/boot), idle life (ear twitch every
-6-14 s, glance up to 22° every 10-30 s), alert (ears up), engaged (head follows `gaze_x`,
+6-14 s, glance of 40-100 % of 22° every 10-30 s with the eyes leading by 150 ms, small eye
+saccades in between, growing drowsy after 5 min alone -- SPEC-004), alert (ears up), engaged (head follows `gaze_x`,
 greeting: ears up + two wing beats to the calibrated maximum; rare full-travel ruffle when idle), navigation (head belongs to navigation). Head
 tracking integrates `gaze_x` (the camera turns with the head, so it is an error signal).
 The **sign is not derived** (an image mirror is invisible to the vflip test, see

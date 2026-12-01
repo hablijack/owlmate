@@ -30,6 +30,8 @@ Eyes::Eyes(GC9D01& left, GC9D01& right)
       _lastBlink(0),
       _blinkStart(0),
       _nextBlinkTime(millis() + BLINK_GAP_MIN_MS),
+      _droop(0.0f),
+      _autoBlinkSpeed(3),
       _dirty(true),
       _lastExpr(EyeExpression::NEUTRAL),
       _lastSleeping(false),
@@ -69,6 +71,14 @@ void Eyes::setGaze(float x, float y) {
     _dirty = true;
 }
 
+void Eyes::setDroop(float drowsy) {
+    const float q = floorf(constrain(drowsy, 0.0f, 1.0f) * 10.0f + 0.5f) / 10.0f;
+    if (q == _droop) return;
+    _droop = q;
+    _autoBlinkSpeed = (uint8_t)(3 + (int)(q * 2.0f + 0.5f));   // 3 wach .. 5 muede
+    _dirty = true;
+}
+
 void Eyes::blink(uint8_t speed) {
     // speed: 1=fast ... 5=slow. Maps to the number of render ticks the eye
     // stays closed (the "dip" of the blink). Lower = snappier blink.
@@ -77,13 +87,17 @@ void Eyes::blink(uint8_t speed) {
     _closedShown = false;
     _blinkProgress = 0;
     _blinkStart = millis();
+    // Ein angestossener Lidschlag zaehlt als Lidschlag: kein Auto-Blinzeln gleich hinterher,
+    // das wirkte wie ein nervoeses Doppelzwinkern.
+    const uint32_t earliest = _blinkStart + BLINK_GAP_MIN_MS;
+    if ((int32_t)(_nextBlinkTime - earliest) < 0) _nextBlinkTime = earliest;
 }
 
 void Eyes::render() {
     // Auto-blink every 2-5 seconds (not while showing the update spinner)
     uint32_t now = millis();
     if (!_blinking && !_sleeping && _expr != EyeExpression::UPDATE && now > _nextBlinkTime) {
-        blink();
+        blink(_autoBlinkSpeed);
         _lastBlink = now;
         _nextBlinkTime = now + BLINK_GAP_MIN_MS + random(BLINK_GAP_JITTER_MS);
     }
@@ -358,7 +372,7 @@ void Eyes::drawClosed(GC9D01& lcd, int cx, int cy) {
 // die Lidoeffnung halfH (+ Rand) * openness, zentriert auf der Form - inklusive
 // yOff und vertikalem Blick, die das Auge aus der Panelmitte schieben.
 void Eyes::drawLids(GC9D01& lcd, float openness, int cx, int cy) {
-    if (openness >= 0.999f) return;
+    if (openness >= 0.999f && _droop <= 0.0f) return;
 
     // Halbe Hoehe des Sichtbaren: Fadenkreuz (SEARCHING) ragt 56 px, sonst die
     // Tabellenform. +2 Rand, damit bei openness 1 nichts angeschnitten wird.
@@ -372,8 +386,13 @@ void Eyes::drawLids(GC9D01& lcd, float openness, int cx, int cy) {
         yc = cy + s.yOff;
     }
     const int half = (int)(extent * openness);
-    const int top = yc - half;
+    int top = yc - half;
     const int bot = yc + half;
+    // Muedes Oberlid: eine gerade Kante quer ueber die obere Haelfte; nur das obere Lid,
+    // so liest es sich als schwere Lider und nicht als Blinzeln. Ein Lidschlag schliesst
+    // trotzdem ganz (das tiefere der beiden Lider gewinnt).
+    const int droopTop = yc - extent + (int)(_droop * EYE_DROOP_MAX * extent);
+    if (droopTop > top) top = droopTop;
 
     if (top > 0) lcd.fillRect(0, 0, LCD_WIDTH, top, COLOR_BG);
     if (bot < LCD_HEIGHT) lcd.fillRect(0, bot, LCD_WIDTH, LCD_HEIGHT - bot, COLOR_BG);

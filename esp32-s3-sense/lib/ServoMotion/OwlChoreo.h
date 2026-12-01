@@ -12,11 +12,25 @@
 //   REST     Schlaf, Fehler, OTA, Boot: Ohren tief, Kopf geradeaus, Fluegel zu.
 //   IDLE     wach ohne Gesicht: Ohren in der Mitte (50 %, tief = traurig); gelegentlich zuckt ein Ohr
 //            (alle 6-14 s), gelegentlich schaut der Kopf kurz zur Seite
-//            (alle 10-30 s, hoechstens glanceMaxDeg); ganz selten ein
+//            (alle 10-30 s, 40-100 % von glanceMaxDeg); ganz selten ein
 //            Fluegel-Aufplustern (voller Hub) (alle 30-70 s).
+//            Augen (eyeX/eyeY, nur hier gueltig): alle 1,2-4 s ein kleiner Blicksprung (oder zurueck
+//            zur Mitte), damit der Blick nicht starr in der Mitte steht. Beim Seitenblick fuehren die
+//            Augen: sie springen sofort weit in die Richtung (und blinzeln mit 50 % dabei), der Kopf
+//            folgt glanceLeadMs spaeter; ist er angekommen, gehen die Augen auf einen kleinen Rest
+//            zurueck. Zurueck genauso: erst die Augen zur Mitte, dann der Kopf.
+//            Muedigkeit (drowsy 0..1): ab drowsyAfterMs ohne Kontakt (Zustandswechsel, Geste, Pose,
+//            Handbefehl) steigt sie ueber drowsyRampMs auf 1. Dann sinken die Ohren (50 -> 20),
+//            alles wird seltener und die Blicksprünge kleiner, ab 0,3 streckt sie sich alle 3-6 min
+//            (Ohren hoch, Fluegel halb auf, Augen zusammengekniffen: squint). Verlaesst sie das IDLE
+//            muede (> 0,3), wird sie sichtbar wach: Ohren hoch und ein Fluegelschlag (0,9 s).
 //   ALERT    DETECTING: Ohren aufgestellt, Kopf bleibt wo er ist.
 //   ENGAGED  INTERACTING: Kopf folgt dem Gesicht, Ohren oben; beim Eintritt kurz
 //            Ohren hoch und zwei Fluegelschlaege bis zum Maximum der Kalibrierung ("ich habe dich gesehen").
+//            Gesicht verloren: nach lostLookAfterMs ohne Gesicht dreht der Kopf noch lostLookDeg
+//            weiter in die Richtung, in der es verschwand (nur wenn es klar seitlich war, |gaze_x| >=
+//            0,2), und das Ohr dieser Seite stellt sich auf - sie schaut ihm nach. Zurueck ins IDLE
+//            gehen erst die Augen zur Mitte, der Kopf glanceLeadMs spaeter.
 //   NAV      Navigation: der Kopf gehoert der Navigation (headValid=false).
 //
 // Gesten (trigger()): kurze Koerperreaktionen, die ueber den Modus gelegt werden und nach ihrer
@@ -71,12 +85,26 @@ struct ChoreoConfig {
     float trackFovDeg;       // geschaetzter halber Kamerasichtwinkel: gaze_x = 1 entspricht so vielen Grad
     float saccadeGain;       // Anteil des gemessenen Versatzes, den eine Sakkade ausfuehrt (<1: lieber zu wenig)
     float saccadeSettleMs;   // Pause nach einer Sakkade, bis das Kamerabild die neue Lage zeigt
+    // Augen im IDLE, in den Einheiten von Eyes::setGaze() (-1..1, VOR dessen Verstaerkung)
+    float eyeWanderX;        // kleiner Blicksprung, horizontal hoechstens so weit
+    float eyeWanderY;        // ... vertikal
+    float eyeGlance;         // so weit springen die Augen dem Seitenblick des Kopfes voraus
+    float glanceLeadMs;      // so viel spaeter folgt der Kopf den Augen (hin und zurueck)
+    float drowsyAfterMs;     // so lange ohne Kontakt im IDLE, bis die Muedigkeit beginnt
+    float drowsyRampMs;      // ... und so lange, bis sie voll ist
+    float lostLookAfterMs;   // so lange ohne Gesicht, bis sie ihm nachschaut
+    float lostLookDeg;       // ... und so viel weiter dreht der Kopf dabei
 };
 
 struct ChoreoOut {
     float earL, earR, wingL, wingR;   // 0..100
     float head;                        // Grad
     bool headValid;                    // false: Kopf nicht anfassen (Navigation)
+    float eyeX, eyeY;                  // Blick fuer Eyes::setGaze(), nur mit eyeValid
+    bool eyeValid;                     // true nur im IDLE: dort gehoert der Blick der Choreografie
+    bool blink;                        // einmalig true: jetzt blinzeln (beim Seitenblick)
+    float drowsy;                      // 0 wach .. 1 muede, nur mit eyeValid
+    bool squint;                       // sie streckt sich gerade: Augen zusammenkneifen
 };
 
 class OwlChoreo {
@@ -110,6 +138,12 @@ private:
     uint8_t _twitchEar;
     uint32_t _nextGlance, _glanceUntil;
     float _glanceTarget;
+    uint32_t _glanceStart, _nextEye;
+    uint32_t _contactAt, _nextStretch, _stretchStart, _wakeStart;
+    float _drowsy;
+    uint32_t _lastFaceAt;
+    float _lastGx, _searchDir;
+    float _eyeX, _eyeY;
     uint32_t _stuckSince, _trackOffUntil;
     uint32_t _nextRuffle, _ruffleStart;
     float _gxFilt;

@@ -16,6 +16,8 @@ const ChoreoConfig CHOREO_CFG = {
     HEAD_TRACK_SIGN, HEAD_TRACK_DEG_PER_S, HEAD_TRACK_DEADBAND,
     HEAD_TRACK_LIMIT_DEG, HEAD_GLANCE_MAX_DEG,
     HEAD_TRACK_FOV_DEG, HEAD_SACCADE_GAIN, HEAD_SACCADE_SETTLE_MS,
+    EYE_WANDER_X, EYE_WANDER_Y, EYE_GLANCE, HEAD_GLANCE_LEAD_MS,
+    DROWSY_AFTER_MS, DROWSY_RAMP_MS, LOST_LOOK_AFTER_MS, LOST_LOOK_DEG,
 };
 OwlChoreo choreo(CHOREO_CFG, randomWord);
 bool knockSeen = false;   // vorheriger Zustand von vibration.detected, fuer die Anstiegsflanke
@@ -147,6 +149,8 @@ void update() {
     servos.setPos(CH_LEFT_WING, out.wingL);
     servos.setPos(CH_RIGHT_WING, out.wingR);
     if (out.headValid) servos.setPos(CH_HEAD, out.head);
+    // Den Blick wendet behavior im naechsten Durchlauf an (nur im IDLE, Overrides gehen vor).
+    behavior::idleLook(out.eyeValid, out.eyeX, out.eyeY, out.blink, out.drowsy, out.squint);
 #endif
 }
 

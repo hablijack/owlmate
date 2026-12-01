@@ -954,6 +954,24 @@ preview them first with `esp32-s3-sense/tools/preview_eyes.py`. Order:
    training data `orangepi-brain/assets/mood/sentences.yaml`, `tools/train_mood.py`); accepted live
    by the owner (Sauwetter -> sad_down, Lotto -> glee, Fuss -> scared). States, vibration, ... still open.
 
+### Step 5c — A livelier owl (owner request 2026-12-01)  `[ ]`
+
+Owner: "Können wir noch irgendetwas tun, um die Eule lebendiger wirken zu lassen?" -- five points,
+agreed to be built in this order. Each needs a with-the-owner flash (two-phase flasher).
+
+1. [~] **Idle eyes wander and lead the head** -- BUILT 2026-12-01, not yet flashed (`OwlChoreo`,
+   `behavior::idleLook`, `EYE_WANDER_X/Y`, `EYE_GLANCE`, `HEAD_GLANCE_LEAD_MS`; why: SPEC-004). Judge
+   live: saccade size and rate, the 150 ms lead, blink share.
+2. [~] **Mood drifts with time alone** -- BUILT 2026-12-01, not yet flashed: drooping upper lid,
+   slower blinks, sinking ears, rarer movement, a stretch every 3-6 min, a visible waking-up
+   (`DROWSY_AFTER_MS`, `DROWSY_RAMP_MS`, `EYE_DROOP_MAX`; why: SPEC-004). To judge it at the bench,
+   shorten the two timings temporarily.
+3. [~] **Look after a lost face** -- BUILT 2026-12-01, not yet flashed: head 15° further where the face
+   left, that ear up, eyes-first return to IDLE (`LOST_LOOK_AFTER_MS`, `LOST_LOOK_DEG`; SPEC-004).
+4. [ ] **Startle at a loud noise** (brain side, mic RMS) -- must sit behind the own-voice barrier
+   (`Supervisor.audio_capture_guard()`), or the owl startles at its own sounds.
+5. [ ] **Smooth the tracking gaze** -- Step 4b's open item.
+
 ### Step 6 — Software backlog (no owl required)  `[ ]`
 
 **Ordered by impact**, re-measured 2026-08-30 — not by dependency, because only

@@ -27,7 +27,8 @@ The code is in this repository (`owlmate`). The 3D-printed body is on
   (esp-dl v3, 48–91 ms per frame on its second core). The eyes and the head
   follow you with a saccade-like jump, the way a real bird does.
 - 🦉 **Moves like an owl.** Five micro servos drive the head, both ears and both
-  wings: idle twitches, glances, wing beats and full-body gestures (startled,
+  wings: idle twitches, wandering eyes that lead the head's glances, heavy lids
+  when left alone too long, wing beats and full-body gestures (startled,
   happy, negative, curious). Every servo stays inside travel limits that were
   measured by hand at the mechanism.
 - 🗣️ **Listens to its name.** Say *"Hubert, …"* and an offline speech

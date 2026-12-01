@@ -158,6 +158,59 @@ the BACKLOG's *Emotion rework* item:
   fully raised; `scared` ears fully down and wings fully open; `skeptic` asymmetric, one ear
   up on the side of the larger eye and the other down.
 
+**Idle gaze: the eyes wander and lead the head (2026-12-01, owner asked for a "more alive"
+owl).** Until then the gaze in IDLE sat dead centre for as long as nobody was there -- even
+while the head glanced aside, so the owl turned its head with its eyes locked forward, which
+reads as a machine. Now `lib/ServoMotion/OwlChoreo` produces the idle gaze along with the idle
+body (`ChoreoOut.eyeX/eyeY/eyeValid/blink`, applied by `behavior.cpp` in IDLE only, below any
+supervisor gaze override):
+
+* a small saccade every 1.2-4 s (`EYE_WANDER_X/Y`, ~7 / ~3.6 px), about a third of them back
+  to the centre -- *jumps*, not drifts, because that is how eyes move;
+* on a head glance the eyes jump first (`EYE_GLANCE`, ~16 px of the 18 available) and the
+  head follows `HEAD_GLANCE_LEAD_MS` (150) later; once the head has arrived the eyes ease back
+  to a third, the head having done the work; on the way back the eyes return first again;
+* half the glances blink with the jump, and a triggered blink pushes the next auto-blink out
+  by `BLINK_GAP_MIN_MS` so the two do not fire back to back;
+* glances are at least 40 % of `HEAD_GLANCE_MAX_DEG`: eyes jumping wide ahead of a head that
+  then barely moves looked like a fault.
+
+The eye direction for a head angle is taken from tracking, not derived: there the head turns
+by `HEAD_TRACK_SIGN * gaze_x` while the eyes show `gaze_x`, and that pairing was confirmed on
+hardware (2026-10-31). Only the motion image has this; without it the idle gaze stays centred.
+The native test (`tests/servomotion`) was seen to fail against five mutations (no lead, wrong
+direction, no blink, no re-centre on re-entering IDLE, overshoot). Not yet judged live.
+
+**Drowsiness: time alone shows (2026-12-01, same request).** Until then IDLE after an hour
+looked exactly like IDLE after a minute. `OwlChoreo` now derives `drowsy` (0..1) from the time
+since the last contact -- any mode change, gesture, pose or manual command -- starting after
+`DROWSY_AFTER_MS` (5 min) and full after a further `DROWSY_RAMP_MS` (15 min):
+
+* the upper lid droops (`Eyes::setDroop()`, up to `EYE_DROOP_MAX` of the upper half -- a
+  straight lid edge, *upper lid only*, so it reads as heavy lids and not as a blink), quantised
+  to tenths so a 15-minute ramp costs ten redraws, not one per loop;
+* auto-blinks slow from speed 3 to 5; saccades, glances, twitches and ruffles grow rarer and
+  the saccades smaller; the ears sink from 50 to 20;
+* from 0.3 on, a stretch every 3-6 min: ears up, wings half open, `squint` eyes (2.5 s);
+* pulled out of IDLE while drowsy (> 0.3), the owl visibly wakes: lids open at once with a
+  fast blink, ears up and one wing beat (0.9 s). Not into SLEEPING.
+
+A supervisor expression in IDLE is contact and is never shown half-shut. The brain's
+`auto_sleep` is a different thing (it sends `sleep`) and is off by default; the two do not
+interact. Native tests seen to fail against seven mutations. Not yet judged live -- the 5 / 15
+minutes make that slow, so shorten the two constants for a bench session, never for a release.
+
+**Looking after a lost face (2026-12-01, same request).** Until then, losing a face froze the
+head for `INTERACT_TIMEOUT_MS` and then snapped everything to the centre. Now, after
+`LOST_LOOK_AFTER_MS` (1.2 s) without a face that was last seen clearly to one side
+(`|gaze_x| >= 0.2`), the head turns `LOST_LOOK_DEG` (15°) further that way -- once, not a
+drift -- and that side's ear goes up; a face back cancels and re-arms it. Returning to IDLE the
+eyes centre at once and the head follows `HEAD_GLANCE_LEAD_MS` later, the same "eyes first" as a
+glance. The direction is tracking's (`HEAD_TRACK_SIGN * gaze_x`), so the turn usually brings a
+face that slipped out of frame back into it. The eyes are untouched in INTERACTING: they already
+hold the last face position. Native tests seen to fail against seven mutations; one survivor
+showed the re-arm was untested, now covered.
+
 ## Verified facts
 
 * Every expression of the time was set over serial, rendered, and echoed back in
@@ -266,6 +319,10 @@ the BACKLOG's *Emotion rework* item:
   0.7–2.5 s. The old rate was roughly twice a human's and read as nervous on the
   assembled head. It is also the main driver of redraws, so it is a rendering
   cost as much as an aesthetic choice.
+
+* **Idle gaze, drowsiness and the lost-face look are unjudged live** (decisions above):
+  saccade sizes, the 150 ms lead, the blink share, the 5 / 15 min drowsiness timing, the droop
+  depth and the 15° look are first guesses.
 
 * **Gaze is unsmoothed.** The eyes follow the raw per-frame face position with no
   deadband and no filtering. That was harmless while detection was sporadic; at
