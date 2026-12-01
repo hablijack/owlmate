@@ -171,6 +171,15 @@ class Speech:
         self.engine = str(cfg.get("engine", "whisper") or "whisper").lower()
         self.vosk_model = cfg.get("vosk_model", "") or ""
         self._name_until = 0.0
+        # Vosk only: a second recogniser that knows nothing but the name(s) and "[unk]". The free
+        # recogniser hears "Hubert" across a room as "wird"/"schubert" (0 of 6 on 2026-12-01); one
+        # restricted to the name found it 4 of 6 times on the same recording. A sentence counts as
+        # addressed if the spotter heard the name in it with at least min_conf. Off = as before.
+        spot = cfg.get("name_spotter") or {}
+        self.spot_enabled = bool(spot.get("enabled", False))
+        self.spot_min_conf = float(spot.get("min_conf", 0.9))
+        self._spot = None
+        self._spot_hits = []   # start times (s, on the recognisers' shared clock) of confident names
 
         # Navigation ("guide me home"): phrases that START guiding toward a
         # place (the words after the trigger are the place name, fuzzy-matched
@@ -250,9 +259,18 @@ class Speech:
                 raise RuntimeError("speech.engine is vosk but speech.vosk_model is empty")
             SetLogLevel(-1)
             try:
-                self._vosk = KaldiRecognizer(VoskModel(self.vosk_model), self.sample_rate)
+                vosk_model = VoskModel(self.vosk_model)
+                self._vosk = KaldiRecognizer(vosk_model, self.sample_rate)
+                self._vosk.SetWords(True)   # word times: the spotter's hits are matched to sentences by time
             except Exception as e:
                 raise RuntimeError(f"Could not load Vosk model {self.vosk_model!r}: {e}") from e
+            if self.spot_enabled and self.name_keywords:
+                import json
+                self._spot = KaldiRecognizer(vosk_model, self.sample_rate,
+                                             json.dumps(list(self.name_keywords) + ["[unk]"]))
+                self._spot.SetWords(True)
+                logger.info("Speech: name spotter on (%s, min_conf %.2f)",
+                            ", ".join(self.name_keywords), self.spot_min_conf)
         else:
             from pywhispercpp.model import Model
             if not self.model:
@@ -565,24 +583,73 @@ class Speech:
         if stale or last is None or last.state in ("update", "error"):
             if self._vosk_generation is not None:
                 self._vosk.Reset()
+                self._reset_spot()
                 self._vosk_generation = None
             return
         if self._vosk_generation not in (None, generation):
             self._vosk.Reset()
+            self._reset_spot()
         self._vosk_generation = generation
         pcm = (np.clip(chunk, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+        if self._spot is not None and self._spot.AcceptWaveform(pcm):
+            self._spot_hits += self._spot_found(self._spot.Result())
         if not self._vosk.AcceptWaveform(pcm):
             return
-        transcript = (json.loads(self._vosk.Result()).get("text") or "").strip()
+        result = json.loads(self._vosk.Result())
+        transcript = (result.get("text") or "").strip()
         self._vosk_generation = None
+        spotted = self._spotted_in(result)
         if not transcript:
             return
-        logger.info("Speech: heard %r (vosk)", transcript)
+        logger.info("Speech: heard %r (vosk%s)", transcript, ", name spotted" if spotted else "")
         latest_generation, safe_after = self.supervisor.audio_capture_guard()
         if latest_generation != generation or time.monotonic() < safe_after:
             logger.debug("Speech: discarding result invalidated by playback")
             return
-        self.feed(transcript)
+        self.feed(transcript, spotted=spotted)
+
+    def _reset_spot(self) -> None:
+        """Called whenever the main recogniser is reset, so both keep one shared clock."""
+        if self._spot is not None:
+            self._spot.Reset()
+        self._spot_hits = []
+
+    def _spot_found(self, result_json: str) -> list:
+        """Start times of the names in a spotter result that reach spot_min_conf."""
+        import json
+        try:
+            words = json.loads(result_json).get("result") or []
+        except ValueError:
+            return []
+        return [float(w.get("start", 0)) for w in words
+                if w.get("word") in self.name_keywords and float(w.get("conf", 0)) >= self.spot_min_conf]
+
+    def _spotted_in(self, result: dict) -> bool:
+        """Did the spotter hear the name inside the sentence the main recogniser just finished?
+
+        Both recognisers get the same audio and are reset together, so their word times share
+        one clock. A confident hit between the sentence's first word and its end counts. The
+        spotter may still be mid-utterance when the main one ends: then a name in its partial
+        result counts too (the partial is the audio up to now, so it overlaps this sentence).
+        Hits from before this sentence are dropped, so a name never carries into the next one.
+        """
+        import json
+        if self._spot is None:
+            return False
+        words = result.get("result") or []
+        if not words:
+            self._spot_hits = []
+            return False
+        start, end = float(words[0].get("start", 0)) - 0.3, float(words[-1].get("end", 0))
+        hit = any(start <= t <= end for t in self._spot_hits)
+        self._spot_hits = [t for t in self._spot_hits if t > end]
+        if not hit:
+            try:
+                partial = json.loads(self._spot.PartialResult()).get("partial", "")
+            except ValueError:
+                partial = ""
+            hit = any(name in partial.split() for name in self.name_keywords)
+        return hit
 
     def _gate_open(self) -> bool:
         """True if the owl is in a reactive state and (optionally) a face is
@@ -686,7 +753,7 @@ class Speech:
     # ==================================================================
     # Behavior pipeline (Phase 1). Called by the worker with a transcript.
     # ==================================================================
-    def feed(self, transcript: str) -> None:
+    def feed(self, transcript: str, spotted: bool = False) -> None:
         """Run the behavior pipeline on a transcript.
 
         Mirrors the spec's handle_behavior_pipeline(), plus the Phase-4
@@ -714,6 +781,9 @@ class Speech:
               The keyword clusters below are then not used.
           6. keyword clusters (first match wins) -- only when the mood model is off
           7. else stochastic ambient fallback (gaze at user / idle)
+
+        `spotted`: the Vosk name spotter heard the name in this sentence, even if the
+        transcript spells it as something else ("wird") -- it then counts as addressed.
         """
         if not self.enabled:
             return
@@ -735,7 +805,7 @@ class Speech:
             # "stop" always works, even from the sofa while the owl sleeps).
             # Any other speech is ignored so the sleeping owl is not startled
             # by the TV / ambient words.
-            if self._addressed(normalized) or any(self._keyword_hit(normalized, kw) for kw in self.wake_keywords):
+            if spotted or self._addressed(normalized) or any(self._keyword_hit(normalized, kw) for kw in self.wake_keywords):
                 logger.info("Speech: wake keyword %r heard while asleep -> waking", transcript)
                 self.serial.wake()
                 self.supervisor.last_state = "idle"  # optimistic; telemetry confirms
@@ -750,7 +820,7 @@ class Speech:
         # 0.5) Name activation: ignore speech that is not addressed to the owl. A navigation
         #      STOP is exempt for the same reason as below ("stop" must always work).
         if self.name_keywords and not self._nav_stop_hit(normalized):
-            if self._addressed(normalized):
+            if spotted or self._addressed(normalized):
                 self._name_until = now + self.name_window_s
                 if len(re.findall(r"[a-zäöüß]+", normalized)) <= 2:
                     # Just the name: show that it is listening (ears up, eyes on you) and wait

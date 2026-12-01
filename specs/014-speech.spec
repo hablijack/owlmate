@@ -203,6 +203,20 @@ Armed on the owl the same evening (`dry_run: false`); a clap startles it, and ow
 sound with it: `speech.startle.sound` (`wow`, the `surprised` sound), played after the gesture
 through the supervisor, so its playback moves the own-voice barrier on.
 
+**Name spotter -- a second Vosk recogniser that knows only the name (2026-12-01).** The free
+recogniser turned every "Hubert" of a six-sentence recording into "wird"/"schubert"/"würd" (0 of
+6); restricted to `["hubert", "[unk]"]` the same model on the same audio found it in 4 of 6.
+`speech.name_spotter` runs one alongside on the same chunks (~10 % of a core, opt-in). Its hits
+carry word start times on the same clock as the main recogniser (both get identical audio and are
+reset together), so a hit counts for a sentence only if it falls between that sentence's first word
+and its end -- a name never carries over into the next sentence. If the spotter is still
+mid-utterance when the main one ends, a name in its partial result counts. `feed(..., spotted=True)`
+then treats the sentence as addressed, including the wake-from-sleep path. The sentence text still
+comes from the free recogniser. End to end through `_process_chunk_vosk` on the recording, at
+`min_conf` 0.9 and 0.7 alike: 0 -> 3 of the 6 name sentences addressed, plus **one hit 10 s before
+the first test sentence** whose source is unconfirmed (possible false positive). False positives on
+name-free speech/TV are not measured yet -- that decides whether it can be armed.
+
 ## Verified facts
 
 * **First real-mic ASR, 2026-10-18:** tiny, two CPU threads, 15-second 16 kHz
@@ -320,7 +334,31 @@ through the supervisor, so its playback moves the own-voice barrier on.
   0.0029, speech 0.0028-0.0056 (`vad_threshold` 0.002, `min_utterance_s` 0.8).
 
 
+* **Vosk on this mic: the problem is timbre, not level -- 2026-12-01.** Owner: "I have to speak
+  loudly or come very close." A continuous recording of the exact 16 kHz stream Vosk gets
+  (`speech.vosk_dump`, owner speaking six test sentences in a silent room) replayed through
+  the same Vosk model on a Mac reproduced the live transcripts word for word at 1x -- so the
+  replay is a valid control. **Software gain does not help: 2x changes nothing, from 4x it gets
+  worse** ("heute ist ein sauwetter" -> "... schaukelte"). The level is not low (peak 0.49,
+  speech/silence 36 dB, no DC, no clipping), the capture path is clean (zero sample jumps during
+  speech; the only burst of 1822 jumps was one 1.2 s event with nobody speaking, presumably a
+  wing ruffle), and the rate is right (voice F0 median 162 Hz; a wrong rate would shift it). "Hubert"
+  is in the model's vocabulary, yet came out as "wird" every time. What IS wrong is the
+  spectrum of the owner's voice: relative to 200-1000 Hz, 1-2 kHz sits at -16 to -18 dB and
+  2-4 kHz at -26 to -29 dB, against about -6 / -12 dB for normal close speech -- 12-17 dB
+  missing exactly where consonants live. That points at the acoustics (mic port, case opening),
+  not at the driver, the model or a threshold. The owner checked the mounting the same day: the mic
+  sits behind a small hole in the body with its port toward it (per Adafruit) and the port is
+  visible through the hole -- so the cause is still unknown, but the mounting is not obviously wrong. The resampler (every third sample, no low-pass)
+  aliases, which brightens rather than dulls, so it does not explain it either.
+
 ## Falsified
+
+* **"An EQ boost at 1-4 kHz will restore the missing consonants" (2026-12-01).** Replayed the
+  same recording through peaking EQs (+6, +12, +15 dB at 2 kHz; +9/+9 dB at 1.2 and 3 kHz):
+  every variant recognised FEWER of the spoken words than the original (16 of 41 -> 13, 11, 13,
+  9) and none found "Hubert". The model is trained on the timbre it gets; reshaping it adds
+  confusion faster than information. Neither gain nor EQ is the lever.
 
 * **"Whisper base/small just needs tuning to hear 'Hubert'."** Base produced
   sound tags or nothing for the name; small hears it in sentences (15/20) but
@@ -402,28 +440,13 @@ through the supervisor, so its playback moves the own-voice barrier on.
   repeats the sentence. Collect these from the log; if it stays frequent, a
   custom wake-word model (~50 recordings of the owner) is the next lever, not a
   bigger ASR.
-* **Vosk on this mic: the problem is timbre, not level -- 2026-12-01.** Owner: "I have to speak
-  loudly or come very close." A continuous recording of the exact 16 kHz stream Vosk gets
-  (`speech.vosk_dump`, owner speaking six test sentences in a silent room) replayed through
-  the same Vosk model on a Mac reproduced the live transcripts word for word at 1x -- so the
-  replay is a valid control. **Software gain does not help: 2x changes nothing, from 4x it gets
-  worse** ("heute ist ein sauwetter" -> "... schaukelte"). The level is not low (peak 0.49,
-  speech/silence 36 dB, no DC, no clipping), the capture path is clean (zero sample jumps during
-  speech; the only burst of 1822 jumps was one 1.2 s event with nobody speaking, presumably a
-  wing ruffle), and the rate is right (voice F0 median 162 Hz; a wrong rate would shift it). "Hubert"
-  is in the model's vocabulary, yet came out as "wird" every time. What IS wrong is the
-  spectrum of the owner's voice: relative to 200-1000 Hz, 1-2 kHz sits at -16 to -18 dB and
-  2-4 kHz at -26 to -29 dB, against about -6 / -12 dB for normal close speech -- 12-17 dB
-  missing exactly where consonants live. That points at the acoustics (mic port, case opening),
-  not at the driver, the model or a threshold. The resampler (every third sample, no low-pass)
-  aliases, which brightens rather than dulls, so it does not explain it either.
 * **Misclassified real sentences are training data.** The log line
   `'<text>' -> <mood> (<p>)` shows each decision; add wrong ones to
   `assets/mood/sentences.yaml` (train) and retrain.
 
-* **Mic acoustics** (see Verified facts, 2026-12-01): find why 1-4 kHz is 12-17 dB down --
-  where the ICS43434's port faces, and whether the case has an opening in front of it. Not
-  documented anywhere yet; record it in `WIRING.md` once known.
+* **Mic acoustics** (see Verified facts, 2026-12-01): why 1-4 kHz is 12-17 dB down is open.
+  The port faces a hole in the body; untested are the hole's depth/diameter (a long narrow
+  channel is a low-pass) and a direct comparison with the mic held bare in free air.
 * **Mic level.** Peak levels of 0.002-0.006 are low. Software gain before the
   VAD, or the ICS43434's placement/window in the case, may help; sentences below
   `vad_threshold` (0.002) are never heard. Lowering it toward 0.0015 trades

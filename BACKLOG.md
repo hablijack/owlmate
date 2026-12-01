@@ -954,6 +954,17 @@ preview them first with `esp32-s3-sense/tools/preview_eyes.py`. Order:
    training data `orangepi-brain/assets/mood/sentences.yaml`, `tools/train_mood.py`); accepted live
    by the owner (Sauwetter -> sad_down, Lotto -> glee, Fuss -> scared). States, vibration, ... still open.
 
+### Step 5d — Speech: the name is not heard across the room (owner request 2026-12-01)  `[ ]`
+
+Owner: the Orange Pi was bought for speech, and as is it is not usable -- "I have to speak loudly
+or come very close". Measured (SPEC-014): not level, not the driver, not fixable by gain or EQ;
+the free recogniser mishears "Hubert". Built: `speech.name_spotter` (SPEC-014 Decisions), off.
+
+1. [ ] Deploy `speech.py` + config to the owl, spotter on in a measuring run.
+2. [ ] **False positives:** several minutes of name-free talk / TV -- count spotter hits.
+3. [ ] Owner test across the room; arm it if (2) is acceptable.
+4. [ ] Mic acoustics (SPEC-014 Open) -- independent of the above.
+
 ### Step 5c — A livelier owl (owner request 2026-12-01)  `[ ]`
 
 Owner: "Können wir noch irgendetwas tun, um die Eule lebendiger wirken zu lassen?" -- five points,
@@ -1216,7 +1227,7 @@ wrong; run the lot only after mechanical work.
 | face | hold a face in front | `face.total` climbing, state → `interacting`, eyes `happy` |
 | eye designs | `esp32-s3-sense/tools/preview_eyes.py` | all 26 expressions render, no flashing needed |
 | detection health | `tools/trefferquote.py` — **owner IN FRONT of the camera** | ~100 % hit rate at a normal seat, gaze target every ~190 ms, face >= 40 px |
-| Orange Pi brain | `cd orangepi-brain && python3 tests/run_tests.py` | 332 tests pass |
+| Orange Pi brain | `cd orangepi-brain && python3 tests/run_tests.py` | 340 tests pass |
 | firmware/Orange Pi drift | `cd orangepi-brain && python3 tools/gen_expressions.py --check` | "up to date" |
 
 **Reminder for every flash**: never `firmware.factory.bin` at 0x0 — it wipes NVS

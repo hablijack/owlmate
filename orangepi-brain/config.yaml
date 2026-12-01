@@ -292,6 +292,12 @@ speech:
   name_alone_aliases: ["robert", "rupert"]
   name_window_s: 10
   name_threshold: 0.75
+  # Vosk only: a second recogniser that knows only the name(s) and "[unk]" runs alongside and
+  # marks a sentence as addressed when it hears the name with >= min_conf -- the free recogniser
+  # hears "Hubert" across a room as "wird" (SPEC-014). ~10 % of a core. Off = as before.
+  name_spotter:
+    enabled: false
+    min_conf: 0.9
   wake_keywords: ["eule", "wacht auf"]
   # Navigation: phrases that START guiding toward a place. The words AFTER the
   # trigger are treated as the place name and matched (fuzzy) against the saved
