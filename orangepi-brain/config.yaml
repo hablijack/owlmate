@@ -300,6 +300,18 @@ speech:
   # an ordinary "nein" (the negative cluster) doesn't cancel a route.
   nav_stop_keywords: ["stopp die navigation", "stopp navigieren", "lass die
                       navigation", "reicht", "danke"]
+  # Startle at a sudden loud noise (clap, bang): the firmware's `startle` gesture, only while
+  # awake and only on audio that passed the own-voice barrier (brain/startle.py). Thresholds
+  # are full-scale (1.0) and MUST be measured on the owl -- this mic is very quiet. dry_run
+  # logs candidates without reacting; log_peak > 0 logs every chunk louder than it.
+  startle:
+    enabled: false
+    dry_run: true
+    min_peak: 0.05
+    ratio: 20
+    min_crest: 6
+    cooldown_s: 20
+    log_peak: 0
   clusters:
     happy:    ["fein", "brav", "toll", "super", "gute eule", "gute eure", "gute eume", "gute eile",
               "mag dich", "schön"]

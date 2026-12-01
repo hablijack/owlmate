@@ -179,6 +179,19 @@ reaction's `expression` is sent after the gesture and replaces them. Used for
 ears unchanged. Reaction cooldown is 3.0 s (was 4.5; the old value swallowed a
 spoken sentence ~5 s after another).
 
+**Startle at a sudden loud noise (2026-12-01, owner asked for a "more alive" owl).** A clap or
+a bang plays the firmware's `startle` gesture (ears up, wing beat, wide eyes) -- no name, no
+face needed, since it is a reflex, not a conversation. `brain/startle.py` judges each mic
+chunk Speech's worker already holds: loud (peak >= `min_peak` and >= `ratio` x a running noise
+floor), impulsive (crest factor >= `min_crest`: a clap is a spike in a 0.3 s chunk, a voice
+fills it) and sudden (the chunk before was quiet, so loud speech or music never counts). It
+sits **behind the own-voice barrier** -- only chunks that passed `audio_capture_guard()` reach
+it, and a chunk whose generation moved on is dropped before reacting -- because an owl that
+startles at its own sounds would loop. Awake states only, 20 s cooldown, a bang does not raise
+the floor it is measured against. `speech.startle` is opt-in with `dry_run` on: the thresholds
+must be measured on this mic (speech peaks 0.002-0.005), so the first deployment only logs.
+Tests in `tests/test_startle.py`, seen to fail against nine mutations.
+
 ## Verified facts
 
 * **First real-mic ASR, 2026-10-18:** tiny, two CPU threads, 15-second 16 kHz

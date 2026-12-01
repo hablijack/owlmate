@@ -60,6 +60,7 @@ import time
 from brain.serial_handler import SerialHandler
 from brain.supervisor import Supervisor
 from brain.mood import MoodClassifier
+from brain.startle import StartleDetector
 
 logger = logging.getLogger(__name__)
 
@@ -183,6 +184,9 @@ class Speech:
         # Sentence -> mood (brain/mood.py). Always constructed so feed() can always ask it;
         # it answers ("", 0.0) unless mood.enabled.
         self.mood = MoodClassifier(config)
+        # A sudden loud noise (clap, bang) -> the firmware's `startle` gesture. Sees only chunks
+        # that passed the own-voice barrier, so the owl cannot startle at its own sounds.
+        self.startle = StartleDetector(cfg.get("startle"))
 
         # Worker-thread plumbing (populated in start()).
         self._queue: "queue.Queue" = queue.Queue(maxsize=64)
@@ -366,10 +370,29 @@ class Speech:
             # Normalize to float32 in [-1, 1] (the card may deliver int32),
             # then resample from the card rate down to the ASR rate (16 kHz mono).
             chunk16 = self._resample(self._to_float(mono), self.capture_rate, self.sample_rate)
+            self._check_startle(chunk16, generation)
             if self._vosk is not None:
                 self._process_chunk_vosk(chunk16, captured_generation=generation, captured_at=captured_at)
             else:
                 self._process_chunk(chunk16, captured_generation=generation, captured_at=captured_at)
+
+    def _check_startle(self, chunk16, generation) -> None:
+        """A bang in this chunk -> `startle` (ears up, wing beat, wide eyes), if the owl is awake.
+
+        The chunk already passed the capture guard; if the owl started a sound since it was
+        captured (the generation moved on), it is dropped anyway -- the barrier's rule is to
+        re-check after processing, not to trust the capture-time check alone (SPEC-014).
+        """
+        if not self.startle.enabled or not self.startle.feed(chunk16, time.monotonic()):
+            return
+        if self.supervisor.current_state() not in REACTIVE_STATES:
+            return
+        if self.supervisor.audio_capture_guard()[0] != generation:
+            return
+        if self.serial.react("startle"):
+            logger.info("Startle: loud noise -> startle")
+        else:
+            logger.warning("Startle: failed to send the gesture")
 
     def _to_float(self, raw):
         """Normalize captured samples to float32 in [-1, 1].
