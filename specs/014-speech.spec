@@ -402,10 +402,28 @@ through the supervisor, so its playback moves the own-voice barrier on.
   repeats the sentence. Collect these from the log; if it stays frequent, a
   custom wake-word model (~50 recordings of the owner) is the next lever, not a
   bigger ASR.
+* **Vosk on this mic: the problem is timbre, not level -- 2026-12-01.** Owner: "I have to speak
+  loudly or come very close." A continuous recording of the exact 16 kHz stream Vosk gets
+  (`speech.vosk_dump`, owner speaking six test sentences in a silent room) replayed through
+  the same Vosk model on a Mac reproduced the live transcripts word for word at 1x -- so the
+  replay is a valid control. **Software gain does not help: 2x changes nothing, from 4x it gets
+  worse** ("heute ist ein sauwetter" -> "... schaukelte"). The level is not low (peak 0.49,
+  speech/silence 36 dB, no DC, no clipping), the capture path is clean (zero sample jumps during
+  speech; the only burst of 1822 jumps was one 1.2 s event with nobody speaking, presumably a
+  wing ruffle), and the rate is right (voice F0 median 162 Hz; a wrong rate would shift it). "Hubert"
+  is in the model's vocabulary, yet came out as "wird" every time. What IS wrong is the
+  spectrum of the owner's voice: relative to 200-1000 Hz, 1-2 kHz sits at -16 to -18 dB and
+  2-4 kHz at -26 to -29 dB, against about -6 / -12 dB for normal close speech -- 12-17 dB
+  missing exactly where consonants live. That points at the acoustics (mic port, case opening),
+  not at the driver, the model or a threshold. The resampler (every third sample, no low-pass)
+  aliases, which brightens rather than dulls, so it does not explain it either.
 * **Misclassified real sentences are training data.** The log line
   `'<text>' -> <mood> (<p>)` shows each decision; add wrong ones to
   `assets/mood/sentences.yaml` (train) and retrain.
 
+* **Mic acoustics** (see Verified facts, 2026-12-01): find why 1-4 kHz is 12-17 dB down --
+  where the ICS43434's port faces, and whether the case has an opening in front of it. Not
+  documented anywhere yet; record it in `WIRING.md` once known.
 * **Mic level.** Peak levels of 0.002-0.006 are low. Software gain before the
   VAD, or the ICS43434's placement/window in the case, may help; sentences below
   `vad_threshold` (0.002) are never heard. Lowering it toward 0.0015 trades

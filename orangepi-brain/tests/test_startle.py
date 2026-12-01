@@ -121,5 +121,23 @@ class TestSpeechGate(unittest.TestCase):
         self.assertEqual(self.reacts(serial), [])
 
 
+class TestStreamDump(unittest.TestCase):
+    def test_records_and_stops_at_the_limit(self):
+        import os, tempfile, wave
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "sub", "stream.wav")
+            s = Speech(FakeSerial(), FakeSupervisor(), make_config(vosk_dump=path, vosk_dump_max_s=0.6))
+            for i in range(5):
+                s._dump_stream(quiet(i))
+            with wave.open(path) as w:
+                self.assertEqual((w.getframerate(), w.getnchannels()), (16000, 1))
+                self.assertEqual(w.getnframes(), 2 * N)     # stopped after 0.6 s = two chunks
+
+    def test_off_by_default(self):
+        s = Speech(FakeSerial(), FakeSupervisor(), make_config())
+        s._dump_stream(quiet())
+        self.assertIsNone(s._dump_wav)
+
+
 if __name__ == "__main__":
     unittest.main()

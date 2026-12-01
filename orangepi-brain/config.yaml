@@ -261,6 +261,11 @@ hotspot:
 speech:
   enabled: false
   engine: vosk
+  # Debug: record the exact 16 kHz stream the recogniser gets into ONE WAV (stops after
+  # vosk_dump_max_s), for replaying it offline. Must stay empty in production -- each restart
+  # overwrites the file. "" = off.
+  vosk_dump: ""
+  vosk_dump_max_s: 300
   vosk_model: ""       # e.g. models/vosk/vosk-model-small-de-0.15 (setup.sh downloads it)
   language: de
   model: ""            # e.g. models/whisper/ggml-small.bin (setup.sh downloads it)

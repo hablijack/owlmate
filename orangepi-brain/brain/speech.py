@@ -107,6 +107,13 @@ class Speech:
         # Debug: write every utterance that reaches whisper (as 16-bit WAV, after normalisation) to
         # this directory, so recognition can be judged offline against other models. "" = off.
         self.dump_dir = str(cfg.get("dump_dir", "") or "")
+        # Debug: record the exact 16 kHz stream the worker hands to the recogniser (after the
+        # own-voice barrier) into ONE continuous WAV, for replaying it offline (e.g. Vosk at
+        # several gains). Stops by itself after vosk_dump_max_s. "" = off.
+        self.vosk_dump = str(cfg.get("vosk_dump", "") or "")
+        self.vosk_dump_max_s = float(cfg.get("vosk_dump_max_s", 300))
+        self._dump_wav = None
+        self._dump_frames = 0
         # whisper.cpp model: a LOCAL path to a .bin/.gguf (downloaded by
         # setup.sh), not a hub name -- the OrangePi runs offline.
         self.model = cfg.get("model", "") or ""
@@ -371,10 +378,36 @@ class Speech:
             # then resample from the card rate down to the ASR rate (16 kHz mono).
             chunk16 = self._resample(self._to_float(mono), self.capture_rate, self.sample_rate)
             self._check_startle(chunk16, generation)
+            self._dump_stream(chunk16)
             if self._vosk is not None:
                 self._process_chunk_vosk(chunk16, captured_generation=generation, captured_at=captured_at)
             else:
                 self._process_chunk(chunk16, captured_generation=generation, captured_at=captured_at)
+
+    def _dump_stream(self, chunk16) -> None:
+        """Append one chunk to the vosk_dump WAV (16-bit, mono, ASR rate); never raises."""
+        if not self.vosk_dump or self._dump_frames < 0:
+            return
+        import numpy as np
+        try:
+            if self._dump_wav is None:
+                import wave
+                os.makedirs(os.path.dirname(self.vosk_dump) or ".", exist_ok=True)
+                self._dump_wav = wave.open(self.vosk_dump, "wb")
+                self._dump_wav.setnchannels(1)
+                self._dump_wav.setsampwidth(2)
+                self._dump_wav.setframerate(self.sample_rate)
+                logger.info("Speech: recording the ASR stream to %s (max %.0f s)",
+                            self.vosk_dump, self.vosk_dump_max_s)
+            self._dump_wav.writeframes((np.clip(chunk16, -1.0, 1.0) * 32767).astype("<i2").tobytes())
+            self._dump_frames += len(chunk16)
+            if self._dump_frames >= self.vosk_dump_max_s * self.sample_rate:
+                self._dump_wav.close()
+                self._dump_frames = -1
+                logger.info("Speech: ASR stream recording finished (%s)", self.vosk_dump)
+        except Exception as e:
+            logger.warning("Speech: stream recording failed, stopping it: %s", e)
+            self._dump_frames = -1
 
     def _check_startle(self, chunk16, generation) -> None:
         """A bang in this chunk -> `startle` (ears up, wing beat, wide eyes), if the owl is awake.
