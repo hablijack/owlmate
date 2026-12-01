@@ -976,7 +976,19 @@ stub transfer stopped mid-read). Built from a clean build only -- see SPEC-002 F
    left, that ear up, eyes-first return to IDLE (`LOST_LOOK_AFTER_MS`, `LOST_LOOK_DEG`; SPEC-004).
 4. [~] **Startle at a loud noise** -- BUILT 2026-12-01 (`brain/startle.py`, `speech.startle`; why:
    SPEC-014), behind the own-voice barrier. Thresholds still to be measured on the owl in
-   `dry_run`, then `dry_run: false`.
+   `dry_run`, then `dry_run: false`. **On the owl since 2026-12-01 in dry run** (`enabled: true`,
+   `log_peak: 0.02` in `/opt/robot-owl/orangepi-brain/config.yaml`; only `brain/speech.py` and
+   `brain/startle.py` copied, backups in `/var/backups/robot-owl/*-before-startle-20261201.*`).
+   First look: noise floor ~0.0034 RMS, and impulsive peaks up to ~0.07 / crest 13 occur with
+   nobody acting -- probably the owl's own servos. Measure: silence, speech, loud speech, claps,
+   a knock; then set `min_peak`/`min_crest` above everything that is not a bang.
+
+**Found 2026-12-01, not fixed: `deploy/install.sh` would delete the brain user's home state.**
+Its `rsync -a --delete` targets `/opt/robot-owl/orangepi-brain`, which is also `robotowl`'s home
+directory, and excludes only `.venv`, `models`, `audio`, `deploy`, `config.yaml` -- so `.config/`
+and `.cache/` are deleted on every run. Today they hold only runtime caches, but saved places go
+to `~/.config/robot-owl/locations.json` (navigation), and the next `install.sh` would wipe them.
+Exclude dot-directories (or move the home), and check that `setup.sh` is not affected the same way.
 5. [ ] **Smooth the tracking gaze** -- Step 4b's open item.
 
 ### Step 6 — Software backlog (no owl required)  `[ ]`
